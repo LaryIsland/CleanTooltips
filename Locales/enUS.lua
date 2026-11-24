@@ -51,8 +51,8 @@ L["SHORT_ENCHANT_LEVEL"] = "Enchant %s: +%s %s, +%s Armor (ilvl %s+)"
 L["SHORT_DAMAGE_HEALING_FOR"] = "+%s Spell Damage, +%s Healing for %s"
 -- Poisons: minutes, charges, chance, then the effect.
 L["SHORT_POISON_DAMAGE"] = "Poison %s min, %s charges: %s%% chance of %s to %s %s damage"
-L["SHORT_POISON_SLOW"] = "Poison %s min: %s%% chance to slow %s%% for %ss"
-L["SHORT_POISON_CAST"] = "Poison %s min, %s charges: %s%% chance of +%s%% cast time for %ss"
+L["SHORT_POISON_SLOW"] = "Poison %s min: %s%% chance to slow the target by %s%% for %ss"
+L["SHORT_POISON_CAST"] = "Poison %s min, %s charges: %s%% chance to slow the target's casting by %s%% for %ss"
 -- %s the place, as the game wrote it. The cooldown is left off.
 L["SHORT_HEARTHSTONE"] = "Returns you to %s"
 L["SHORT_ATTACK_POWER"] = "+%s Attack Power"
@@ -101,6 +101,10 @@ L["SHORT_EFFECT_RESIST"] = "+%s%% %s Resist"
 L["SHORT_THORNS"] = "%s %s damage to attackers when struck"
 -- Less mana for some spells: the amount, then the spells as the game wrote them ("Flame Shock and Lightning Bolt").
 L["SHORT_MANA_COST"] = "-%s Mana Cost for %s"
+-- The same as a percentage ("Purify and Cleanse").
+L["SHORT_MANA_COST_PERCENT"] = "-%s%% Mana Cost for %s"
+-- Fewer of your attacks dodged or parried by the target.
+L["SHORT_DODGED_PARRIED"] = "-%s%% Chance to be Dodged or Parried"
 L["SHORT_REVIVE_CAST_TIME"] = "-%s%% Resurrection Cast Time"
 -- A stat only some of the time: amount, stat, then when, as the game wrote it ("affected by a Bleed").
 L["SHORT_STAT_WHILE"] = "+%s %s while %s"
@@ -114,9 +118,12 @@ L["SHORT_ALL_STATS_FOR"] = "+%s All Stats for %s"
 L["SHORT_SPELL_HIT_FOR"] = "+%s%% Spell Hit for %s"
 -- "Chance on hit:" lines. The second %s is the school, as the game wrote it (Fire, Nature).
 L["SHORT_PROC_DAMAGE"] = "%s %s damage"
-L["SHORT_PROC_DOT"] = "%s %s damage, +%s over %ss"
+-- The lowest and highest damage, then the school.
+L["SHORT_PROC_DAMAGE_RANGE"] = "%s to %s %s damage"
+L["SHORT_PROC_DOT"] = "%s %s damage, then %s over %ss"
 L["SHORT_PROC_BLEED"] = "%s bleed damage over %ss"
 L["SHORT_PROC_PLAIN"] = "%s damage"
+L["SHORT_PROC_PLAIN_RANGE"] = "%s to %s damage"
 L["SHORT_PROC_DRAIN"] = "Steal %s life"
 -- A weapon's damage per second, lowercase as the game writes "damage per second".
 L["SHORT_DPS"] = "(%s dps)"

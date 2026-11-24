@@ -115,6 +115,9 @@ local EQUIP = {
 	{ "^Improves your chance to get a [Cc]ritical [Ss]trike with [Ss]pells by " .. N .. "%%" .. END, "SHORT_SPELL_CRIT" },
 	{ "^Improves your chance to get a critical strike with all spells and attacks by " .. N .. "%%" .. END,
 		"SHORT_CRIT" },
+	-- Forever, capitalised: melee and ranged is what plain "Crit" means
+	{ "^Improves your chance to get a [Cc]ritical [Ss]trike with [Mm]elee and [Rr]anged attacks by " .. N .. "%%" .. END,
+		"SHORT_CRIT" },
 	{ "^Increases your critical strike chance with spells and attacks by " .. N .. "%%" .. END, "SHORT_CRIT" },
 	{ "^Increases your critical strike chance with all attacks by " .. N .. "%%" .. END, "SHORT_CRIT" },
 	{ "^Increases your critical strike chance with ranged weapons by " .. N .. "%%" .. END, "SHORT_RANGED_CRIT" },
@@ -141,6 +144,7 @@ local EQUIP = {
 	{ "^Increases attack speed by " .. N .. "%%" .. END, "SHORT_ATTACK_SPEED" },
 	{ "^Increases your attack speed by " .. N .. "%%" .. END, "SHORT_ATTACK_SPEED" },
 	{ "^Increases mount speed by " .. N .. "%%" .. END, "SHORT_MOUNT_SPEED" },
+	{ "^Increases movement speed while mounted by " .. N .. "%%" .. END, "SHORT_MOUNT_SPEED" }, -- Forever
 	-- Resisting crowd control ("Reduces the hit chance of Fear effects against you by 2%.")
 	{ "^Reduces the hit chance of (.-) effects against you by " .. N .. "%%" .. END, "SHORT_EFFECT_RESIST",
 		order = { 2, 1 } },
@@ -148,8 +152,13 @@ local EQUIP = {
 	{ "^When struck in combat,? inflicts " .. N .. " (%a+) damage to the attacker" .. END, "SHORT_THORNS" },
 	-- Other gear effects. The +/- form only where the line really changes a stat (mana cost, cast
 	-- time, a stat some of the time); effects that deal damage (to attackers, on block, on hits) say what they do.
-	{ "^Reduces the mana cost of (.-) by " .. N .. " Mana" .. END, "SHORT_MANA_COST", order = { 2, 1 } },
-	{ "^Reduces the mana cost of (.-) by " .. N .. END, "SHORT_MANA_COST", order = { 2, 1 } },
+	-- (Forever writes "mana" and "Mana")
+	{ "^Reduces the [Mm]ana cost of (.-) by " .. N .. "%%" .. END, "SHORT_MANA_COST_PERCENT", order = { 2, 1 } },
+	{ "^Reduces the [Mm]ana cost of (.-) by " .. N .. " Mana" .. END, "SHORT_MANA_COST", order = { 2, 1 } },
+	{ "^Reduces the [Mm]ana cost of (.-) by " .. N .. END, "SHORT_MANA_COST", order = { 2, 1 } },
+	-- Fewer of your attacks dodged or parried (Forever; line type None). There's no Forever name for it, so it
+	-- says what goes down, like "-1% Threat" (user, 24 Nov).
+	{ "^Reduces chance to be [Dd]odged or [Pp]arried by " .. N .. "%%" .. END, "SHORT_DODGED_PARRIED" },
 	{ "^Reduces the cast time of spells and effects that revive targets by " .. N .. "%%" .. END,
 		"SHORT_REVIVE_CAST_TIME" },
 	{ "^Increases (%a+) by " .. N .. " while (.-)" .. END, "SHORT_STAT_WHILE", order = { 2, 1, 3 } },
@@ -225,6 +234,8 @@ local RULES = {
 			{ "^Teaches you how to make (.-)" .. END, "SHORT_RECIPE" },
 			{ "^Teaches you how to sew an? (.-)" .. END, "SHORT_RECIPE" },
 			{ "^Teaches you how to sew (.-)" .. END, "SHORT_RECIPE" },
+			{ "^Teaches you how to craft an? (.-)" .. END, "SHORT_RECIPE" }, -- Forever's patterns
+			{ "^Teaches you how to craft (.-)" .. END, "SHORT_RECIPE" },
 			-- Enchanting formulae (line type ItemSpellTriggerLearn): the item with its article, then the stat
 			{ "^Teaches you how to permanently enchant (an? .-) so it grants (.-)" .. END, "SHORT_FORMULA" },
 			-- Cure kits (a second sentence, "Not usable in combat.", follows as written)
@@ -250,15 +261,21 @@ local RULES = {
 		set = EQUIP,
 		-- "Chance on hit:" (the common item procs in Forever's spell data; a second sentence follows as written)
 		proc = {
-			{ "^Blasts .- for " .. N .. " (%a+) damage" .. END, "SHORT_PROC_DAMAGE" },
-			{ "^Casts a bolt of lightning at the target for " .. N .. " (%a+) damage" .. END, "SHORT_PROC_DAMAGE" },
-			{ "^Sends a shadowy bolt at the enemy,? causing " .. N .. " (%a+) damage" .. END, "SHORT_PROC_DAMAGE" },
+			{ "^Sends a shadowy bolt at the enemy,? causing " .. N .. " to " .. N .. " (%u%a*) damage" .. END,
+				"SHORT_PROC_DAMAGE_RANGE" },
+			{ "^Sends a shadowy bolt at the enemy,? causing " .. N .. " (%u%a*) damage" .. END, "SHORT_PROC_DAMAGE" },
 			{ "^Hurls a fiery ball that causes " .. N .. " (%a+) damage and an additional " .. N .. " [%a ]-damage over "
 				.. N .. " sec" .. END, "SHORT_PROC_DOT" },
 			{ "^Wounds the target causing them to bleed for " .. N .. " damage over " .. N .. " sec" .. END,
 				"SHORT_PROC_BLEED" },
-			{ "^Wounds the target for " .. N .. " damage" .. END, "SHORT_PROC_PLAIN" },
 			{ "^Steals " .. N .. " life from target enemy" .. END, "SHORT_PROC_DRAIN" },
+			-- Plain damage however it's dressed up ("Blasts a target for", "Smites an enemy for", "Strike the target
+			-- with a Flaming Shell for"): the whole sentence has to end with the damage, and a school is one
+			-- capitalised word (Fire, Physical).
+			{ "^%u[^.]- for " .. N .. " to " .. N .. " (%u%a*) damage" .. END, "SHORT_PROC_DAMAGE_RANGE" },
+			{ "^%u[^.]- for " .. N .. " (%u%a*) damage" .. END, "SHORT_PROC_DAMAGE" },
+			{ "^%u[^.]- for " .. N .. " to " .. N .. " damage" .. END, "SHORT_PROC_PLAIN_RANGE" },
+			{ "^%u[^.]- for " .. N .. " damage" .. END, "SHORT_PROC_PLAIN" },
 		},
 	},
 }
