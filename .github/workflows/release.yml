@@ -32,6 +32,23 @@ jobs:
       - name: Install Subversion
         run: sudo apt-get update && sudo apt-get install -y subversion
 
+      # The release notes (CurseForge, and the GitHub release) show only the newest
+      # three versions from CHANGELOG.md, without its title (the page already names
+      # the addon), and a link to the whole file on the default branch when older
+      # ones were left out. .pkgmeta points the packager at this copy and
+      # keeps it out of the zip, which carries the full CHANGELOG.md.
+      - name: Trim the release notes
+        env:
+          FULL_CHANGELOG: ${{ github.server_url }}/${{ github.repository }}/blob/HEAD/CHANGELOG.md
+        run: |
+          awk -v keep=3 -v full="$FULL_CHANGELOG" '
+            /^## / { n++ }
+            n == 0 { next }
+            n > keep { cut = 1; next }
+            { print }
+            END { if (cut) printf "\n[Full changelog](%s)\n", full }
+          ' CHANGELOG.md > CHANGELOG-recent.md
+
       # The file name and upload label leave out the game type the packager adds
       # by default ({classic}, which would be "-forever").
       - name: Package and release

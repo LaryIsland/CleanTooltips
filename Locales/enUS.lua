@@ -53,6 +53,10 @@ L["SHORT_DAMAGE_HEALING_FOR"] = "+%s Spell Damage, +%s Healing for %s"
 L["SHORT_POISON_DAMAGE"] = "Poison %s min, %s charges: %s%% chance of %s to %s %s damage"
 L["SHORT_POISON_SLOW"] = "Poison %s min: %s%% chance to slow the target by %s%% for %ss"
 L["SHORT_POISON_CAST"] = "Poison %s min, %s charges: %s%% chance to slow the target's casting by %s%% for %ss"
+-- Damage over time: ... the damage, school, seconds, then how many times it stacks.
+L["SHORT_POISON_DOT"] = "Poison %s min, %s charges: %s%% chance of %s %s damage over %ss, stacking up to %s times"
+-- Less healing on the target: ... the amount, seconds, then how many times it stacks.
+L["SHORT_POISON_HEALING"] = "Poison %s min, %s charges: %s%% chance to reduce healing on the target by %s for %ss, stacking up to %s times"
 -- %s the place, as the game wrote it. The cooldown is left off.
 L["SHORT_HEARTHSTONE"] = "Returns you to %s"
 L["SHORT_ATTACK_POWER"] = "+%s Attack Power"
@@ -121,7 +125,13 @@ L["SHORT_PROC_DAMAGE"] = "%s %s damage"
 -- The lowest and highest damage, then the school.
 L["SHORT_PROC_DAMAGE_RANGE"] = "%s to %s %s damage"
 L["SHORT_PROC_DOT"] = "%s %s damage, then %s over %ss"
-L["SHORT_PROC_BLEED"] = "%s bleed damage over %ss"
+-- Damage over a time: the game's first word (Wounds), the amount, the school, then how long.
+L["SHORT_PROC_DOT_OVER"] = "%s for %s %s damage over %ss"
+-- The same where the game's line names no school.
+L["SHORT_PROC_DOT_OVER_PLAIN"] = "%s for %s damage over %ss"
+-- Damage every few seconds: the game's first word, which says what kind of debuff it is (Poisons, Diseases, Bash),
+-- then the amount, school, every how many seconds, and for how long.
+L["SHORT_PROC_DOT_EVERY"] = "%s for %s %s damage every %ss for %ss"
 L["SHORT_PROC_PLAIN"] = "%s damage"
 L["SHORT_PROC_PLAIN_RANGE"] = "%s to %s damage"
 L["SHORT_PROC_DRAIN"] = "Steal %s life"

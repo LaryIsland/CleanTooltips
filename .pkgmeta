@@ -15,8 +15,10 @@ externals:
 ignore:
   - Dev.lua
   - Images
+  - CHANGELOG-recent.md
 
-# The release notes on CurseForge and GitHub, instead of a list of commit messages.
+# The release notes on CurseForge and GitHub, instead of a list of commit messages: the newest three versions of
+# CHANGELOG.md, cut by the release workflow (.github/workflows/release.yml) before it runs the packager.
 manual-changelog:
-  filename: CHANGELOG.md
+  filename: CHANGELOG-recent.md
   markup-type: markdown
