@@ -34,12 +34,16 @@ local fontLines = setmetatable({}, { __mode = "k" }) -- [font string] = { toolti
 local watched = setmetatable({}, { __mode = "k" })
 local current -- the record of the latest item or unit tooltip shown (not CT's previews or option hints)
 
--- Development counters for /ctt perf (Dev.lua): calls, stacks read, cache hits, and time when Sources.timing is set.
+--@do-not-package@
+-- Development hooks for Dev.lua (not packaged, nor is anything below in do-not-package blocks; the release behaves
+-- as with these at their defaults). Counters for /ctt perf: calls, stacks read, cache hits, and time when
+-- Sources.timing is set.
 Sources.stats = { calls = 0, rewrites = 0, stacks = 0, hits = 0, secret = 0, deep = 0, pipeline = 0, byText = 0,
 	ms = 0 }
 Sources.timing = false
 Sources.shortcut = true -- the pipeline and text shortcuts below; off only to compare costs (/ctt perf)
 Sources.probe = nil -- Dev.lua's stack probe: called with every raw stack read (maybe secret) and the frames asked for
+--@end-do-not-package@
 
 -- Reading the call stack ---------------------------------------------------------------------------------------------
 
@@ -122,7 +126,11 @@ function Sources.Parse(stack, counted)
 		if frame == "..." then cut = true end
 		local folder, path, unknown = FolderOf(frame)
 		if unknown then unresolved = true end
-		if folder and (folder ~= addonName or (counted and counted(path))) then
+		local other = folder and folder ~= addonName
+		--@do-not-package@
+		other = other or (folder and counted and counted(path))
+		--@end-do-not-package@
+		if other then
 			if folder:find("^Blizzard_") then
 				if folder == PIPELINE and path:find("^Tooltip[/\\]") then
 					return library or GAME
@@ -147,19 +155,27 @@ local stackCache = ns.Cache(1000) -- [stack] = { its source or false when unknow
 -- The source of the line being added now, and the call site in that addon (Parse). nil when the stack is secret
 -- (not seen in game), or can't say who called.
 local function Caller()
+	--@do-not-package@
 	local stats = Sources.stats
 	stats.stacks = stats.stacks + 1
+	--@end-do-not-package@
 	-- From Caller's caller; CT's own frames are skipped in Parse, so the exact depth doesn't matter.
 	local raw = debugstack(2, STACK_DEPTH, 0)
+	--@do-not-package@
 	if Sources.probe then Sources.probe(raw, STACK_DEPTH) end
+	--@end-do-not-package@
 	local stack = ns.Readable(raw)
 	if stack == nil then
+		--@do-not-package@
 		stats.secret = stats.secret + 1
+		--@end-do-not-package@
 		return nil
 	end
 	local cached = stackCache.items[stack]
 	if cached then
+		--@do-not-package@
 		stats.hits = stats.hits + 1
+		--@end-do-not-package@
 		return cached[1] or nil, cached[2]
 	end
 	local source, why, site = Sources.Parse(stack)
@@ -167,7 +183,9 @@ local function Caller()
 		-- Rare (the first addon frame is normally near the top). Not kept under the short stack: two addons calling
 		-- the same deep Blizzard code would share its first 16 frames and take each other's name. The text shortcut
 		-- still saves a repeat of the same line.
+		--@do-not-package@
 		stats.deep = stats.deep + 1
+		--@end-do-not-package@
 		local deep = ns.Readable(debugstack(2, DEEP_DEPTH, 0))
 		if deep then source, why, site = Sources.Parse(deep) end
 		return source, site
@@ -205,16 +223,22 @@ local function OwnerOf(tooltip)
 	return tooltip:GetOwner() or NO_OWNER
 end
 
--- Not while /ctt probe wants to see stacks (Dev.lua), or the probe's own line is read only once.
 local function ByText(which, text, tooltip)
-	if not Sources.shortcut or Sources.probe or text == nil then return nil end
+	--@do-not-package@
+	-- Not while /ctt probe wants to see stacks (Dev.lua), or the probe's own line is read only once.
+	if not Sources.shortcut or Sources.probe then return nil end
+	--@end-do-not-package@
+	if text == nil then return nil end
 	return Known(which, text, OwnerOf(tooltip))
 end
 
 -- Only while the pipeline shortcut is on, so the game's own data lines (which it takes) are never remembered and can't
 -- lend their source to an addon's copy of the same text.
 local function RememberText(which, text, source, tooltip)
-	if not Sources.shortcut or source == nil or text == nil or not text:find("%S") then return end
+	--@do-not-package@
+	if not Sources.shortcut then return end
+	--@end-do-not-package@
+	if source == nil or text == nil or not text:find("%S") then return end
 	local cache = byText[which]
 	local byOwner = cache.items[text]
 	local owner = OwnerOf(tooltip)
@@ -257,11 +281,13 @@ function Sources.SiteOnlyAdds(folder, site)
 	return sites[site]
 end
 
+--@do-not-package@
 -- For tests and /ctt perf: start the text shortcut empty.
 function Sources.ForgetTexts()
 	byText.added:Clear()
 	byText.rewrite:Clear()
 end
+--@end-do-not-package@
 
 -- Where attribution runs ---------------------------------------------------------------------------------------------
 -- Only where something uses it: on every tooltip while the sources column is on or one of CT's
@@ -289,9 +315,12 @@ local function Wanted(typeName)
 end
 Sources.Wanted = Wanted
 
+--@do-not-package@
+-- For tests and /ctt perf.
 function Sources.Gate()
 	return gate
 end
+--@end-do-not-package@
 
 function Sources.UpdateGate()
 	local profile = ns.profile
@@ -309,10 +338,13 @@ function Sources.UpdateGate()
 	if widened then ns.RefreshShownTooltips() end
 end
 
+--@do-not-package@
+-- For tests and Dev.lua (/ctt perf, the stack probe): attribution on every tooltip while they run.
 function Sources.Force(reason, on)
 	forcedBy[reason] = on and true or nil
 	Sources.UpdateGate()
 end
+--@end-do-not-package@
 
 function Sources.SetOptionsShown(frame, shown)
 	optionsShown[frame] = shown and true or nil
@@ -606,6 +638,7 @@ TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, function(
 	pending[tooltip] = nil
 end)
 
+--@do-not-package@
 -- While /ctt perf runs (Dev.lua sets Sources.misses to a table): every stack read, by what it found, with a few sample
 -- texts, so the report says which lines miss the shortcut and why. [label] = { n, samples = { text, ... } }
 Sources.misses = nil
@@ -641,12 +674,15 @@ local function Timed(tooltip, ms)
 	local name = tooltip:GetName() or "unnamed"
 	Sources.msBy[name] = (Sources.msBy[name] or 0) + ms
 end
+--@end-do-not-package@
 
 -- Line `index` was just added by whoever is calling.
 local function Added(tooltip, index)
+	--@do-not-package@
 	local stats = Sources.stats
 	stats.calls = stats.calls + 1
 	local started = Sources.timing and debugprofilestop()
+	--@end-do-not-package@
 
 	local record = records[tooltip]
 	if not record then
@@ -666,18 +702,26 @@ local function Added(tooltip, index)
 	local key = leftText or rightText
 	local expected = pending[tooltip]
 	local source, site
-	if expected ~= nil and Sources.shortcut and (expected == leftText or (leftText == nil and expected == rightText)) then
+	local fromPipeline = expected ~= nil and (expected == leftText or (leftText == nil and expected == rightText))
+	--@do-not-package@
+	fromPipeline = fromPipeline and Sources.shortcut
+	--@end-do-not-package@
+	if fromPipeline then
 		pending[tooltip] = nil
+		--@do-not-package@
 		stats.pipeline = stats.pipeline + 1
+		--@end-do-not-package@
 		source = GAME
 	else
 		source = ByText("added", key, tooltip)
-		if source then
-			stats.byText = stats.byText + 1
-		else
+		--@do-not-package@
+		if source then stats.byText = stats.byText + 1 end
+		--@end-do-not-package@
+		if not source then
 			source, site = Caller()
 			RememberText("added", key, source, tooltip)
 			NoteSite(source, site, key)
+			--@do-not-package@
 			if Sources.misses then
 				local shown = key
 				if source == GAME and expected ~= nil then
@@ -685,6 +729,7 @@ local function Added(tooltip, index)
 				end
 				Missed(MissLabel(source, expected), shown, tooltip)
 			end
+			--@end-do-not-package@
 		end
 	end
 	-- Unknown (a secret stack, or one that can't say): the line goes by its text if a readable stack named it before
@@ -740,7 +785,9 @@ local function Added(tooltip, index)
 		end
 	end
 
+	--@do-not-package@
 	if started then Timed(tooltip, debugprofilestop() - started) end
+	--@end-do-not-package@
 end
 
 local function OnAddLine(tooltip)
@@ -765,19 +812,24 @@ function OnLineSetText(fontString)
 	local tooltip, index = entry[1], entry[2]
 	local record = records[tooltip]
 	if not record or index > record.n then return end
+	--@do-not-package@
 	local started = Sources.timing and debugprofilestop()
 	Sources.stats.rewrites = Sources.stats.rewrites + 1
+	--@end-do-not-package@
 	local text = ReadText(fontString)
 	local source = ByText("rewrite", text, tooltip)
-	if source then
-		Sources.stats.byText = Sources.stats.byText + 1
-	else
+	--@do-not-package@
+	if source then Sources.stats.byText = Sources.stats.byText + 1 end
+	--@end-do-not-package@
+	if not source then
 		source = Caller()
 		RememberText("rewrite", text, source, tooltip)
+		--@do-not-package@
 		if Sources.misses then
 			Missed("rewrites by " .. (source == GAME and "the game" or tostring(source or "unknown")),
 				text, tooltip)
 		end
+		--@end-do-not-package@
 	end
 	if source and source ~= GAME and source ~= record.source[index] then
 		record.edited[index] = source
@@ -791,7 +843,9 @@ function OnLineSetText(fontString)
 			ns.Remove.Hide(tooltip, record, index)
 		end
 	end
+	--@do-not-package@
 	if started then Timed(tooltip, debugprofilestop() - started) end
+	--@end-do-not-package@
 end
 
 local function Fill(t, r, g, b, a)

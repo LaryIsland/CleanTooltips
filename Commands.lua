@@ -10,10 +10,12 @@ local commands = {}
 
 function commands.help()
 	for _, line in ipairs(HELP) do ns.Print(line) end
-	-- The development commands aren't packaged, so they're only listed when they're there (and in English).
+	--@do-not-package@
+	-- The development commands (Dev.lua) aren't packaged, nor is this (in English, as dev tooling isn't translated).
 	if ns.Dev then
 		ns.Print("/ctt lines | capture | perf | watch | probe - development and beta check tools")
 	end
+	--@end-do-not-package@
 end
 
 function commands.sources()
@@ -30,7 +32,10 @@ SlashCmdList.CLEANTOOLTIPS = function(text)
 	local args = {}
 	for word in tostring(text or ""):gmatch("%S+") do args[#args + 1] = word end
 	local name = args[1] and args[1]:lower()
-	local command = name and (commands[name] or (ns.Dev and ns.Dev[name]))
+	local command = name and commands[name]
+	--@do-not-package@
+	command = command or (name and ns.Dev and ns.Dev[name])
+	--@end-do-not-package@
 	if command then
 		command(args)
 	elseif name then
