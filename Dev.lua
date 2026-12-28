@@ -10,6 +10,7 @@ local _, ns = ...
 --   /ctt watch     ten seconds of who rebuilds, shows and resizes the tooltips (the NPC jitter)
 --   /ctt probe     the gap probe now (there should be no gap), and arm the stack probe;
 --                  /ctt probe off
+--   /ctt borders   toggle: keep what each unit tooltip was built from and the border it got
 
 ns.Dev = {}
 local Dev = ns.Dev
@@ -606,4 +607,61 @@ function Dev.probe(args)
 	ns.Sources.Force("probe", true)
 	ns.Sources.probe = OnStack
 	ns.Print("Stack probe armed: hover items and units, also in combat. /ctt probe off to stop.")
+end
+
+-- /ctt borders: the border probe --------------------------------------------------------------------------------------
+-- While on, one entry each time any of this changes: what a unit tooltip was asked for and by which frame, the token on
+-- its name line, what the unit functions say of the unit, its name's colour, and its border as built and a frame later.
+
+local MAX_BORDERS = 150
+local recordingBorders, lastBorder = false, nil
+
+local function Ask(fn, unit, ...)
+	if unit == nil then return "?" end
+	local ok, value = pcall(fn, unit, ...)
+	return ok and Shown(value) or "<error>"
+end
+
+local function ColorText(r, g, b)
+	if ns.IsSecret(r) or ns.IsSecret(g) or ns.IsSecret(b) then return "<secret>" end
+	return ("%.2f %.2f %.2f"):format(r or -1, g or -1, b or -1)
+end
+
+local function ClassOf(unit)
+	return (select(2, UnitClass(unit)))
+end
+
+TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, function(tooltip, data)
+	if not recordingBorders or ns.raw[tooltip] or TypeName(data.type) ~= "Unit" then return end
+	local info = tooltip:GetProcessingTooltipInfo()
+	local asked = info.getterArgs and info.getterArgs[1]
+	local unit = ns.Readable(asked) or (info.getterName == "GetWorldCursor" and "mouseover") or nil
+	local owner = tooltip:GetOwner()
+	local entry = ("%s(%s) by %s%s | name line %s | exists %s, player %s, controlled %s, reaction %s, class %s"):format(
+		Shown(info.getterName), Shown(asked), owner and owner.GetName and Shown(owner:GetName()) or "?",
+		InCombatLockdown() and " in combat" or "", Shown(data.lines[1] and data.lines[1].unitToken),
+		Ask(UnitExists, unit), Ask(UnitIsPlayer, unit), Ask(UnitPlayerControlled, unit),
+		Ask(UnitReaction, unit, "player"), Ask(ClassOf, unit))
+	local built = ColorText(tooltip.NineSlice:GetBorderColor())
+	local at = GetTime()
+	C_Timer.After(0, function()
+		local name = ns.Line(tooltip, 1)
+		entry = ("%s | name %s | border %s, then %s"):format(entry, name and ColorText(name:GetTextColor()) or "?", built,
+			ColorText(tooltip.NineSlice:GetBorderColor()))
+		local kept = Store().probe.borders
+		if entry == lastBorder or #kept >= MAX_BORDERS then return end
+		lastBorder = entry
+		kept[#kept + 1] = ("%.2f %s"):format(at, entry)
+	end)
+end)
+
+function Dev.borders()
+	recordingBorders = not recordingBorders
+	if recordingBorders then
+		lastBorder = nil
+		Store().probe.borders = {}
+		ns.Print("Recording unit tooltip borders: hover units and unit frames. /ctt borders again to stop.")
+	else
+		ns.Print(#Store().probe.borders .. " border changes kept.")
+	end
 end

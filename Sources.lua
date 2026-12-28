@@ -568,9 +568,14 @@ local function Clear(tooltip)
 	end
 end
 
-local function ReadText(fontString)
+-- `written`: what the call being hooked put in the line. A line that has held a secret still reads as one with plain
+-- text in it.
+local function ReadText(fontString, written)
 	if not fontString then return nil end
-	return ns.Readable(fontString:GetText())
+	local text = fontString:GetText()
+	if not ns.IsSecret(text) then return text end
+	written = ns.Readable(written)
+	return type(written) == "string" and written or nil
 end
 
 local function ReadColor(fontString)
@@ -676,8 +681,8 @@ local function Timed(tooltip, ms)
 end
 --@end-do-not-package@
 
--- Line `index` was just added by whoever is calling.
-local function Added(tooltip, index)
+-- Line `index` was just added by whoever is calling, with these texts.
+local function Added(tooltip, index, addedLeft, addedRight)
 	--@do-not-package@
 	local stats = Sources.stats
 	stats.calls = stats.calls + 1
@@ -698,7 +703,7 @@ local function Added(tooltip, index)
 		NotifySeen()
 	end
 
-	local leftText, rightText = ReadText(left), ReadText(right)
+	local leftText, rightText = ReadText(left, addedLeft), ReadText(right, addedRight)
 	local key = leftText or rightText
 	local expected = pending[tooltip]
 	local source, site
@@ -790,23 +795,27 @@ local function Added(tooltip, index)
 	--@end-do-not-package@
 end
 
-local function OnAddLine(tooltip)
+local function OnAddDoubleLine(tooltip, leftText, rightText)
 	if ns.editing then return end
 	local record = records[tooltip]
 	if record and not record.attribute then return end
 	local index = ns.Readable(tooltip:NumLines())
-	if type(index) == "number" and index > 0 then Added(tooltip, index) end
+	if type(index) == "number" and index > 0 then Added(tooltip, index, leftText, rightText) end
+end
+
+local function OnAddLine(tooltip, text)
+	OnAddDoubleLine(tooltip, text) -- AddLine's next argument is a colour
 end
 
 -- SetText starts the tooltip again with one line.
-local function OnSetText(tooltip)
+local function OnSetText(tooltip, text)
 	if ns.editing then return end
 	Clear(tooltip)
-	OnAddLine(tooltip)
+	OnAddLine(tooltip, text)
 end
 
 -- Another addon rewrote a line's text: shown in the sources column, never removed.
-function OnLineSetText(fontString)
+function OnLineSetText(fontString, written)
 	if ns.editing then return end
 	local entry = fontLines[fontString]
 	local tooltip, index = entry[1], entry[2]
@@ -816,7 +825,7 @@ function OnLineSetText(fontString)
 	local started = Sources.timing and debugprofilestop()
 	Sources.stats.rewrites = Sources.stats.rewrites + 1
 	--@end-do-not-package@
-	local text = ReadText(fontString)
+	local text = ReadText(fontString, written)
 	local source = ByText("rewrite", text, tooltip)
 	--@do-not-package@
 	if source then Sources.stats.byText = Sources.stats.byText + 1 end
@@ -892,6 +901,7 @@ end
 
 local SnapshotHook = ns.Guarded("snapshot", Snapshot)
 local AddLineHook = ns.Guarded("line added", OnAddLine)
+local AddDoubleLineHook = ns.Guarded("line added", OnAddDoubleLine)
 local SetTextHook = ns.Guarded("tooltip text", OnSetText)
 local ClearHook = ns.Guarded("tooltip cleared", Clear)
 
@@ -901,7 +911,7 @@ function Sources.Watch(tooltip)
 	hooksecurefunc(tooltip, "Show", SnapshotHook)
 	records[tooltip] = NewRecord()
 	hooksecurefunc(tooltip, "AddLine", AddLineHook)
-	hooksecurefunc(tooltip, "AddDoubleLine", AddLineHook)
+	hooksecurefunc(tooltip, "AddDoubleLine", AddDoubleLineHook)
 	hooksecurefunc(tooltip, "SetText", SetTextHook)
 	hooksecurefunc(tooltip, "ClearLines", ClearHook)
 	tooltip:HookScript("OnTooltipCleared", ClearHook)

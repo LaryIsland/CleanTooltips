@@ -17,13 +17,17 @@ local LineType = Enum.TooltipDataLineType
 local TooltipType = Enum.TooltipDataType
 local COMMON = Enum.ItemQuality and Enum.ItemQuality.Common or 1
 
-local unitOf = setmetatable({}, { __mode = "k" })  -- [tooltip] = the unit on its name line
+local unitOf = setmetatable({}, { __mode = "k" })  -- [tooltip] = the unit it's about (UnitOn)
 local border = setmetatable({}, { __mode = "k" })  -- [tooltip] = the border colour CT wants, while it wants one
-local tinted = setmetatable({}, { __mode = "k" })  -- [tooltip] = true while CT has changed its border
+local tinted = setmetatable({}, { __mode = "k" })  -- [tooltip] = true while its border is a colour of CT's
 local shaded = setmetatable({}, { __mode = "k" })  -- [tooltip] = true while CT has changed its background
 local backgroundOnly = setmetatable({}, { __mode = "k" }) -- [tooltip] = true: a raw preview that takes the background
 local seen = setmetatable({}, { __mode = "k" })    -- every tooltip styled so far, for applying a changed option
 local defaultBorder = setmetatable({}, { __mode = "k" }) -- [NineSlice] = { r, g, b, a } before CT changed it
+local lastBorder = setmetatable({}, { __mode = "k" })    -- [NineSlice] = the border colour CT last gave it
+local nameLine = setmetatable({}, { __mode = "k" })  -- [tooltip] = the font string of the name CT has coloured
+local nameColor = setmetatable({}, { __mode = "k" }) -- [tooltip] = that name's colour
+local nameHooked = setmetatable({}, { __mode = "k" }) -- [font string] = true once its colour is watched
 local applying = false                               -- CT's own colour calls, which the colour hooks let through
 
 -- Colours --------------------------------------------------------------------------------------------------------------
@@ -58,20 +62,49 @@ local function QualityColor(data)
 	return ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
 end
 
+-- The unit a tooltip is about: the one it was asked for, as a unit frame's name line can say "mouseover" before that's
+-- valid. In dungeons a creature's token is secret on its name line; under the mouse it's "mouseover".
+local function UnitOn(tooltip, lineData)
+	local info = tooltip:GetProcessingTooltipInfo()
+	local asked = info.getterName == "GetUnit" and info.getterArgs and ns.Readable(info.getterArgs[1])
+	if asked then return asked end
+	if not ns.IsSecret(lineData.unitToken) then return lineData.unitToken end
+	return info.getterName == "GetWorldCursor" and "mouseover" or nil
+end
+
 -- Player names ---------------------------------------------------------------------------------------------------------
 -- Blizzard's own pre-call has coloured the name by reaction (players white); a player's becomes their class colour.
+-- Addons that colour names after CT (Leatrix Plus) are overruled only on the names CT's options colour.
+
+local function ApplyName(tooltip)
+	local color = nameColor[tooltip]
+	applying = true
+	nameLine[tooltip]:SetTextColor(color.r, color.g, color.b)
+	applying = false
+end
+
+local function HoldName(tooltip, line, color)
+	Style.Watch(tooltip)
+	nameLine[tooltip], nameColor[tooltip] = line, color
+	ApplyName(tooltip)
+	if nameHooked[line] then return end
+	nameHooked[line] = true
+	hooksecurefunc(line, "SetTextColor", function()
+		if not applying and nameLine[tooltip] == line then ApplyName(tooltip) end
+	end)
+end
 
 TooltipDataProcessor.AddLinePostCall(LineType.UnitName, function(tooltip, lineData)
-	local unit = ns.Readable(lineData.unitToken)
+	local unit = UnitOn(tooltip, lineData)
 	if unit == nil then return end
 	unitOf[tooltip] = unit
 	if not (ns.Active(tooltip) and ns.profile.classNames) then return end
 	local color = ClassColor(unit)
 	if not color then return end
-	if ns.profile.hostileRed and IsHostilePlayer(unit) ~= false then return end
+	if ns.profile.hostileRed and IsHostilePlayer(unit) ~= false then color = lineData.leftColor end -- the game's own
 	local index = ns.Readable(lineData.lineIndex)
 	local line = index and ns.Line(tooltip, index)
-	if line then line:SetTextColor(color.r, color.g, color.b) end
+	if line and color then HoldName(tooltip, line, color) end
 end)
 
 -- Borders and background ----------------------------------------------------------------------------------------------
@@ -98,16 +131,23 @@ function Style.IsBorderGrey(nineSlice)
 	return piece ~= nil and piece.IsDesaturated ~= nil and piece:IsDesaturated() == true
 end
 
+local function Lifted(part) return math.min(1, part / BORDER_ART_BRIGHTNESS) end
+
 local function SetBorder(nineSlice, r, g, b, a, ours)
 	Style.SetBorderGrey(nineSlice, ours)
-	if ours then
-		r = math.min(1, r / BORDER_ART_BRIGHTNESS)
-		g = math.min(1, g / BORDER_ART_BRIGHTNESS)
-		b = math.min(1, b / BORDER_ART_BRIGHTNESS)
-	end
+	if ours then r, g, b = Lifted(r), Lifted(g), Lifted(b) end
 	applying = true
 	nineSlice:SetBorderColor(r, g, b, a)
 	applying = false
+end
+
+-- The colour is the one CT last gave this border.
+local function IsLastBorder(nineSlice, r, g, b)
+	local last = lastBorder[nineSlice]
+	r, g, b = ns.Readable(r), ns.Readable(g), ns.Readable(b)
+	if not (last and r and g and b) then return false end
+	return math.abs(r - Lifted(last.r)) < 0.01 and math.abs(g - Lifted(last.g)) < 0.01
+		and math.abs(b - Lifted(last.b)) < 0.01
 end
 
 local function ApplyBorder(tooltip)
@@ -117,6 +157,7 @@ local function ApplyBorder(tooltip)
 	if color then
 		if not defaultBorder[nineSlice] then defaultBorder[nineSlice] = { nineSlice:GetBorderColor() } end
 		SetBorder(nineSlice, color.r, color.g, color.b, 1, true)
+		lastBorder[nineSlice] = color
 		tinted[tooltip] = true
 	elseif tinted[tooltip] then
 		local original = defaultBorder[nineSlice] or {}
@@ -191,7 +232,7 @@ local function ApplyBackground(tooltip)
 end
 
 local function Forget(tooltip)
-	unitOf[tooltip] = nil
+	unitOf[tooltip], nameLine[tooltip], nameColor[tooltip] = nil, nil, nil
 	if border[tooltip] then
 		border[tooltip] = nil
 		ApplyBorder(tooltip)
@@ -202,8 +243,11 @@ function Style.Watch(tooltip)
 	if seen[tooltip] or not tooltip.NineSlice then return end
 	seen[tooltip] = true
 	local nineSlice = tooltip.NineSlice
-	hooksecurefunc(nineSlice, "SetBorderColor", function()
-		if not applying and border[tooltip] then ApplyBorder(tooltip) end
+	hooksecurefunc(nineSlice, "SetBorderColor", function(_, r, g, b)
+		if applying then return end
+		-- An addon that puts back the border it found (Leatrix Plus) may have found CT's.
+		if IsLastBorder(nineSlice, r, g, b) then tinted[tooltip] = true end
+		ApplyBorder(tooltip)
 	end)
 	hooksecurefunc(nineSlice, "SetCenterColor", function()
 		if not applying and ns.profile and ns.profile.background then ApplyBackground(tooltip) end
