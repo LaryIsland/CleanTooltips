@@ -14,7 +14,7 @@ end
 ns.TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "EmbeddedItemTooltip" }
 
 -- Secret values ------------------------------------------------------------------------------------------------------
--- Unit tooltips can hold secret text in combat. It can be shown, but never compared,
+-- Unit tooltips can hold secret text, in combat and in dungeons. It can be shown, but never compared,
 -- pattern-matched or measured, so everything that reads tooltip, unit or stack values reads them through
 -- ns.Readable first and then works only on what it returned: a secret becomes nil before anything compares it, tests
 -- it or asks its type.
@@ -192,16 +192,27 @@ function ns.Throttled(fn)
 	end
 end
 
+local function HoldsSecrets(tooltip)
+	for _, info in ipairs(tooltip.infoList) do
+		for _, lineData in ipairs(info.tooltipData and info.tooltipData.lines or {}) do
+			for _, value in pairs(lineData) do
+				if ns.IsSecret(value) then return true end
+			end
+		end
+	end
+	return false
+end
+
 -- Shown tooltips are rebuilt after a setting changes, so it applies at once. Only data-driven
--- tooltips can be; others show the change next time. At most once a frame. Not in combat: the rebuild runs from
--- addon code, and tooltip processing tainted with secret data shows no lines; the next tooltip picks the
--- change up.
+-- tooltips can be; others show the change next time. At most once a frame. Not in combat, nor with secrets in the
+-- tooltip: the rebuild runs from addon code, where the game's own line rules error on a secret and leave the tooltip
+-- blank. The next tooltip picks the change up.
 ns.RefreshShownTooltips = ns.Throttled(function()
 	if ns.InCombat() then return end
 	for _, name in ipairs(ns.TOOLTIPS) do
 		local tooltip = _G[name]
 		if tooltip and tooltip:IsShown() and tooltip.RefreshData and tooltip.GetPrimaryTooltipInfo
-			and tooltip:GetPrimaryTooltipInfo() then
+			and tooltip:GetPrimaryTooltipInfo() and not HoldsSecrets(tooltip) then
 			ns.SafeCall("refresh", tooltip.RefreshData, tooltip)
 		end
 	end
