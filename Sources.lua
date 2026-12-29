@@ -883,13 +883,10 @@ local function Snapshot(tooltip)
 	local nineSlice = tooltip.NineSlice
 	if nineSlice and nineSlice.GetBorderColor then
 		-- Into the record's own colour tables, made once, as the current tooltip is shown many times a second.
-		local r, g, b, a = nineSlice:GetBorderColor()
-		if ns.Readable(r) then
-			record.borderKept = Fill(record.borderKept, r, g, b, a)
-			record.border = record.borderKept
-		end
+		record.borderKept = Fill(record.borderKept, ns.Style.GetBorder(nineSlice))
+		record.border = record.borderKept
 		record.borderGrey = ns.Style.IsBorderGrey(nineSlice) -- CT's colours go on grey art (Style.lua)
-		r, g, b, a = nineSlice:GetCenterColor()
+		local r, g, b, a = nineSlice:GetCenterColor()
 		if ns.Readable(r) then
 			record.centerKept = Fill(record.centerKept, r, g, b, a)
 			record.center = record.centerKept

@@ -567,10 +567,8 @@ local function DrawCurrentTooltip(tooltip, page, anchor)
 	tooltip:Show()
 	local nineSlice = tooltip.NineSlice
 	if nineSlice then
-		local border, center = record.border, record.center
-		ns.Style.SetBorderGrey(nineSlice, record.borderGrey)
-		nineSlice:SetBorderColor(border and border[1] or 1, border and border[2] or 1, border and border[3] or 1,
-			border and border[4] or 1)
+		local center = record.center
+		ns.Style.CopyBorder(nineSlice, record.border, record.borderGrey)
 		local default = TOOLTIP_DEFAULT_BACKGROUND_COLOR
 		nineSlice:SetCenterColor(center and center[1] or default.r, center and center[2] or default.g,
 			center and center[3] or default.b, center and center[4] or 1)

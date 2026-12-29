@@ -642,12 +642,12 @@ TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, function(
 		InCombatLockdown() and " in combat" or "", Shown(data.lines[1] and data.lines[1].unitToken),
 		Ask(UnitExists, unit), Ask(UnitIsPlayer, unit), Ask(UnitPlayerControlled, unit),
 		Ask(UnitReaction, unit, "player"), Ask(ClassOf, unit))
-	local built = ColorText(tooltip.NineSlice:GetBorderColor())
+	local built = ColorText(ns.Style.GetBorder(tooltip.NineSlice))
 	local at = GetTime()
 	C_Timer.After(0, function()
 		local name = ns.Line(tooltip, 1)
 		entry = ("%s | name %s | border %s, then %s"):format(entry, name and ColorText(name:GetTextColor()) or "?", built,
-			ColorText(tooltip.NineSlice:GetBorderColor()))
+			ColorText(ns.Style.GetBorder(tooltip.NineSlice)))
 		local kept = Store().probe.borders
 		if entry == lastBorder or #kept >= MAX_BORDERS then return end
 		lastBorder = entry

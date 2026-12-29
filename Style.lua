@@ -6,7 +6,8 @@ local _, ns = ...
 --   ns.Style.Watch(tooltip)   styles a tooltip the hooks below wouldn't otherwise reach (CT's previews)
 --   ns.Style.WatchBackground(tooltip)   only the background, for a raw preview (the Clean-up page's Game tooltip)
 --   ns.Style.GameBackground(), SetFill(tooltip, r, g, b, a | nil), IsFilled(tooltip)   the background as drawn
---   ns.Style.SetBorder(tooltip, color), SetBorderGrey(nineSlice, grey), IsBorderGrey(nineSlice)
+--   ns.Style.SetBorder(tooltip, color), GetBorder(nineSlice), IsBorderGrey(nineSlice)
+--   ns.Style.CopyBorder(nineSlice, color | nil, grey)   a border as another was drawn, on a tooltip nothing watches
 --   ns.Style.WatchHealthBar(bar), MediaNames(mediaType)
 
 ns.Style = {}
@@ -25,6 +26,8 @@ local backgroundOnly = setmetatable({}, { __mode = "k" }) -- [tooltip] = true: a
 local seen = setmetatable({}, { __mode = "k" })    -- every tooltip styled so far, for applying a changed option
 local defaultBorder = setmetatable({}, { __mode = "k" }) -- [NineSlice] = { r, g, b, a } before CT changed it
 local lastBorder = setmetatable({}, { __mode = "k" })    -- [NineSlice] = the border colour CT last gave it
+local drawnBorder = setmetatable({}, { __mode = "k" })   -- [NineSlice] = { r, g, b, a } as anyone last set it
+local boosts = setmetatable({}, { __mode = "k" })        -- [NineSlice] = { [piece name] = texture } (SetBoost)
 local nameLine = setmetatable({}, { __mode = "k" })  -- [tooltip] = the font string of the name CT has coloured
 local nameColor = setmetatable({}, { __mode = "k" }) -- [tooltip] = that name's colour
 local nameHooked = setmetatable({}, { __mode = "k" }) -- [font string] = true once its colour is watched
@@ -38,6 +41,13 @@ local function ClassColor(unit)
 	class = ns.Readable(class)
 	if class == nil then return nil end
 	return (C_ClassColor and C_ClassColor.GetClassColor(class)) or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
+end
+
+-- For a class the game hides, as it does enemies' in battlegrounds. Its colour is hidden too, so it can only be drawn.
+local function HiddenClassColor(unit)
+	local _, class = UnitClass(unit)
+	if not ns.IsSecret(class) then return nil end
+	return C_ClassColor.GetClassColor(class)
 end
 
 -- Blizzard draws a player's name red when each of you can attack the other (GameTooltip_UnitColor). nil: unknown.
@@ -117,9 +127,12 @@ end)
 local BORDER_PIECES = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge",
 	"BottomEdge", "LeftEdge", "RightEdge" }
 local BORDER_ART_BRIGHTNESS = 0.87
+-- How bright SetBoost makes a hidden colour, 1 being the colour itself. It isn't capped as lifting is: at 0.95 the nine
+-- classes average the brightness lifting gives them.
+local HIDDEN_BRIGHTNESS = 0.95
 
 -- Grey (desaturated) border art, or the game's gold; and whether a border has it grey now.
-function Style.SetBorderGrey(nineSlice, grey)
+local function SetBorderGrey(nineSlice, grey)
 	for _, name in ipairs(BORDER_PIECES) do
 		local piece = rawget(nineSlice, name)
 		if piece and piece.SetDesaturated then piece:SetDesaturated(grey == true) end
@@ -131,23 +144,76 @@ function Style.IsBorderGrey(nineSlice)
 	return piece ~= nil and piece.IsDesaturated ~= nil and piece:IsDesaturated() == true
 end
 
-local function Lifted(part) return math.min(1, part / BORDER_ART_BRIGHTNESS) end
+local function Lifted(part)
+	if ns.IsSecret(part) then return part end
+	return math.min(1, part / BORDER_ART_BRIGHTNESS)
+end
+
+-- Brightens a border in a hidden colour, which can't be lifted, by drawing its art over itself again. Only on grey art:
+-- on the game's gold, the colour isn't CT's.
+local function SetBoost(nineSlice, r, g, b)
+	local on = ns.IsSecret(r) and Style.IsBorderGrey(nineSlice)
+	local boost = boosts[nineSlice]
+	if not boost then
+		if not on then return end
+		boost = {}
+		boosts[nineSlice] = boost
+	end
+	for _, name in ipairs(BORDER_PIECES) do
+		local piece, copy = rawget(nineSlice, name), boost[name]
+		local atlas = on and piece and piece:IsShown() and piece:GetAtlas()
+		if atlas then
+			if not copy then
+				local layer, subLevel = piece:GetDrawLayer()
+				copy = nineSlice:CreateTexture(nil, layer, nil, subLevel + 1)
+				copy:SetAllPoints(piece)
+				copy:SetBlendMode("ADD")
+				boost[name] = copy
+			end
+			copy:SetHorizTile(piece:GetHorizTile())
+			copy:SetVertTile(piece:GetVertTile())
+			copy:SetAtlas(atlas)
+			copy:SetDesaturated(true)
+			copy:SetVertexColor(r, g, b, HIDDEN_BRIGHTNESS / BORDER_ART_BRIGHTNESS - 1)
+			copy:Show()
+		elseif copy then
+			copy:Hide()
+		end
+	end
+end
+
+function Style.CopyBorder(nineSlice, color, grey)
+	local r, g, b, a = 1, 1, 1, 1
+	if color then r, g, b, a = color[1], color[2], color[3], color[4] end
+	SetBorderGrey(nineSlice, grey)
+	nineSlice:SetBorderColor(r, g, b, a)
+	SetBoost(nineSlice, r, g, b)
+end
 
 local function SetBorder(nineSlice, r, g, b, a, ours)
-	Style.SetBorderGrey(nineSlice, ours)
+	SetBorderGrey(nineSlice, ours)
 	if ours then r, g, b = Lifted(r), Lifted(g), Lifted(b) end
 	applying = true
 	nineSlice:SetBorderColor(r, g, b, a)
 	applying = false
 end
 
--- The colour is the one CT last gave this border.
+-- The colour is the one CT last gave this border. After a hidden one (boosts) every colour reads back hidden, for good,
+-- so any hidden colour is taken for CT's.
 local function IsLastBorder(nineSlice, r, g, b)
+	if ns.IsSecret(r) then return boosts[nineSlice] ~= nil end
 	local last = lastBorder[nineSlice]
-	r, g, b = ns.Readable(r), ns.Readable(g), ns.Readable(b)
-	if not (last and r and g and b) then return false end
+	g, b = ns.Readable(g), ns.Readable(b)
+	if not (last and r and g and b) or ns.IsSecret(last.r) then return false end
 	return math.abs(r - Lifted(last.r)) < 0.01 and math.abs(g - Lifted(last.g)) < 0.01
 		and math.abs(b - Lifted(last.b)) < 0.01
+end
+
+-- A border's colour as last set, readable where GetBorderColor no longer is.
+function Style.GetBorder(nineSlice)
+	local drawn = drawnBorder[nineSlice]
+	if drawn then return drawn[1], drawn[2], drawn[3], drawn[4] end
+	return nineSlice:GetBorderColor()
 end
 
 local function ApplyBorder(tooltip)
@@ -243,7 +309,11 @@ function Style.Watch(tooltip)
 	if seen[tooltip] or not tooltip.NineSlice then return end
 	seen[tooltip] = true
 	local nineSlice = tooltip.NineSlice
-	hooksecurefunc(nineSlice, "SetBorderColor", function(_, r, g, b)
+	hooksecurefunc(nineSlice, "SetBorderColor", function(_, r, g, b, a)
+		local drawn = drawnBorder[nineSlice] or {}
+		drawn[1], drawn[2], drawn[3], drawn[4] = r, g, b, a
+		drawnBorder[nineSlice] = drawn
+		SetBoost(nineSlice, r, g, b)
 		if applying then return end
 		-- An addon that puts back the border it found (Leatrix Plus) may have found CT's.
 		if IsLastBorder(nineSlice, r, g, b) then tinted[tooltip] = true end
@@ -279,7 +349,7 @@ local function BorderColor(tooltip, profile)
 		local unit = unitOf[tooltip]
 		if not unit then return nil end
 		if ns.True(UnitIsPlayer(unit)) then
-			return profile.borderClass and ClassColor(unit) or nil
+			return profile.borderClass and (ClassColor(unit) or HiddenClassColor(unit)) or nil
 		end
 		return profile.borderReaction and ReactionColor(unit) or nil
 	elseif dataType == TooltipType.Item then

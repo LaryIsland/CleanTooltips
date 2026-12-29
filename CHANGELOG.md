@@ -1,5 +1,9 @@
 # Clean Tooltips
 
+## v1.2.1
+
+Fix enemy players' class border colours not showing in battlegrounds.
+
 ## v1.2.0
 
 Shorten more lines:
